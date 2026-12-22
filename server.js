@@ -11,6 +11,9 @@ process.on('uncaughtException', (e) => console.error('uncaught:', (e && (e.code 
 process.on('unhandledRejection', (e) => console.error('unhandled:', (e && (e.code || e.message)) || e));
 
 const app = express();
+// Render terminates HTTPS in front of this server. Trust its forwarded headers so the proxy builds
+// https:// redirect addresses (plain http:// ones are blocked as mixed content inside the page).
+app.set('trust proxy', true);
 const PREFIX = '/proxy/';
 
 // Let the page be shown inside an iframe: drop headers that forbid framing.
