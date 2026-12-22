@@ -78,6 +78,21 @@ app.use(PREFIX, (req, res, next) => {
   next();
 });
 
+// Route DuckDuckGo's lightweight HTML search endpoint to Bing. DuckDuckGo currently
+// serves an error page to proxied searches, so keep the browser's search flow usable.
+app.use(PREFIX, (req, res, next) => {
+  try {
+    const upstream = new URL(req.originalUrl.slice(PREFIX.length));
+    if (upstream.hostname === 'html.duckduckgo.com' && upstream.pathname === '/html/') {
+      const query = upstream.searchParams.get('q');
+      if (query) {
+        return res.redirect(302, PREFIX + 'https://www.bing.com/search?q=' + encodeURIComponent(query));
+      }
+    }
+  } catch (e) {}
+  next();
+});
+
 // Resolve DuckDuckGo's outbound redirect before Unblocker sees it.
 app.use(PREFIX, (req, res, next) => {
   try {
