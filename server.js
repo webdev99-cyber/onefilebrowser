@@ -38,7 +38,7 @@ const HELPER = '<script>(function(){if(window.top===window)return;' +
   'for(var i=0;i<n.length;i++)n[i].setAttribute("target","_self");}' +
   'fix();addEventListener("DOMContentLoaded",fix);' +
   'try{new MutationObserver(fix).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}' +
-  'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[target]"):null;if(a)a.setAttribute("target","_self");},true);' +
+  'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a"):null;if(!a)return;try{var u=new URL(a.href,location.href);var d=u.searchParams.get("uddg");if(d&&(/duckduckgo\\.com$/i.test(u.hostname)||u.pathname.indexOf("/proxy/https://duckduckgo.com/")===0)){var dest=new URL(d);if(dest.protocol==="http:"||dest.protocol==="https:"){e.preventDefault();e.stopPropagation();location.href="/proxy/"+dest.href;return;}}}catch(x){}if(a.target)a.setAttribute("target","_self");},true);' +
   'window.open=function(u){if(u){location.href=/^https?:\\/\\//i.test(u)?"/proxy/"+u:u;}return null;};' +
   '})();</script>';
 
