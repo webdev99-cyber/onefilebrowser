@@ -78,6 +78,23 @@ app.use(PREFIX, (req, res, next) => {
   next();
 });
 
+// Resolve DuckDuckGo's outbound redirect before Unblocker sees it.
+app.use(PREFIX, (req, res, next) => {
+  try {
+    const upstream = new URL(req.originalUrl.slice(PREFIX.length));
+    if (upstream.hostname === 'duckduckgo.com' && upstream.pathname === '/l/') {
+      const destination = upstream.searchParams.get('uddg');
+      if (destination) {
+        const target = new URL(destination);
+        if (target.protocol === 'http:' || target.protocol === 'https:') {
+          return res.redirect(302, PREFIX + target.href);
+        }
+      }
+    }
+  } catch (e) {}
+  next();
+});
+
 app.use(unblocker);
 
 // Used by the browser page to wake the free server up before loading a site.
