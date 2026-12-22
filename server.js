@@ -3,6 +3,12 @@
 const express = require('express');
 const Unblocker = require('unblocker');
 const { Transform } = require('stream');
+const https = require('https');
+require('dns').setDefaultResultOrder('ipv4first');
+
+// Never let one bad upstream connection take the whole server down.
+process.on('uncaughtException', (e) => console.error('uncaught:', (e && (e.code || e.message)) || e));
+process.on('unhandledRejection', (e) => console.error('unhandled:', (e && (e.code || e.message)) || e));
 
 const app = express();
 const PREFIX = '/proxy/';
@@ -47,6 +53,28 @@ const unblocker = new Unblocker({
   responseMiddleware: [allowFraming, injectHelper],
 });
 
+// Log each proxied request and how it ended (shows up in the Render logs).
+app.use((req, res, next) => {
+  if (req.url.startsWith(PREFIX)) {
+    const t = Date.now();
+    res.on('finish', () => console.log(req.method, req.url.slice(0, 110), res.statusCode, (Date.now() - t) + 'ms'));
+    res.on('close', () => { if (!res.writableFinished) console.log('ABORTED', req.url.slice(0, 110), (Date.now() - t) + 'ms'); });
+  }
+  next();
+});
+
+// If a site does not answer, say so instead of loading forever.
+const TIMEOUT_MS = Number(process.env.PROXY_TIMEOUT_MS) || 30000;
+app.use(PREFIX, (req, res, next) => {
+  const timer = setTimeout(() => {
+    if (!res.headersSent) {
+      res.status(504).type('text/html').send('<body style="font:16px -apple-system,sans-serif;padding:24px"><h2>That site did not answer</h2><p>The proxy could not reach it in time. It may be blocking this server, or it may be down. Try another site.</p></body>');
+    }
+  }, TIMEOUT_MS);
+  res.on('close', () => clearTimeout(timer));
+  next();
+});
+
 app.use(unblocker);
 
 // Used by the browser page to wake the free server up before loading a site.
@@ -58,6 +86,23 @@ app.get('/health', (req, res) => {
 app.get('/', (req, res) => {
   res.type('text/plain').send('Proxy is running. Use /proxy/https://example.com/');
 });
+
+// One-time check at startup: which sites can this server reach? Results appear in the Render logs.
+function probe(name, url) {
+  const t = Date.now();
+  const req = https.get(url, { timeout: 8000, headers: { 'user-agent': 'Mozilla/5.0' } }, (r) => {
+    console.log('DIAG', name, '->', r.statusCode, (Date.now() - t) + 'ms'); r.resume();
+  });
+  req.on('timeout', () => { console.log('DIAG', name, '-> TIMEOUT'); req.destroy(); });
+  req.on('error', (e) => console.log('DIAG', name, '-> ERR', e.code || e.message));
+}
+if (process.env.PROXY_DIAG !== '0') {
+  [['example', 'https://example.com/'], ['ddg-html', 'https://html.duckduckgo.com/html/?q=test'],
+   ['ddg', 'https://duckduckgo.com/?q=test'], ['bing', 'https://www.bing.com/search?q=test'],
+   ['mojeek', 'https://www.mojeek.com/search?q=test'], ['wikipedia', 'https://en.wikipedia.org/wiki/Test'],
+   ['google', 'https://www.google.com/search?q=test'], ['brave', 'https://search.brave.com/search?q=test'],
+   ['startpage', 'https://www.startpage.com/do/search?q=test']].forEach(([n, u]) => probe(n, u));
+}
 
 const port = process.env.PORT || 8080;
 app.listen(port, () => console.log('Proxy listening on ' + port)).on('upgrade', unblocker.onUpgrade);
